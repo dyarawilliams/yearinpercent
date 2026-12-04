@@ -40,7 +40,7 @@ Node.js bot that calculates year progress, renders a matching PNG progress bar, 
 | Post composition | `src/compose.js` |
 | Dry-run entrypoint | `src/index.js` |
 | Live X posting (OAuth 1.0a) | `src/xClient.js` — live and verified (image upload + post) |
-| Scheduled automation | `.github/workflows/post.yml` — live, every Friday (template in `docs/github-actions/`) |
+| Scheduled automation | `.github/workflows/post.yml` — live, Fridays 9 AM ET start + late cron backup with same-day skip (template in `docs/github-actions/`) |
 
 ### Roadmap
 
@@ -269,7 +269,7 @@ Never log raw tokens or full `.env` contents.
 
 ## Automation and deployment
 
-1. **GitHub Actions** (recommended) — `docs/github-actions/post.yml.example`: weekly every Friday at 14:07 UTC (`7 14 * * 5`, ~9:07 AM ET in winter, 10:07 AM ET in summer) plus manual `workflow_dispatch`; runs `npm test` then `npm run post`. **Live** in this repo as `.github/workflows/post.yml`. GitHub runs scheduled jobs on a best-effort basis, so posts often go out hours late; use **Run workflow** for an on-demand post
+1. **GitHub Actions** (recommended) — `docs/github-actions/post.yml.example`, **live** as `.github/workflows/post.yml`. The bot's assistant starts it every Friday at 9 AM ET with `workflow_dispatch`, so the post goes out within a minute. The `7 14 * * 5` cron (14:07 UTC) stays as a backup; GitHub runs scheduled jobs best-effort and often hours late. The first step uses the built-in `GITHUB_TOKEN` (`actions: read`) to look for an earlier successful run of the same workflow on the same America/New_York calendar day; if one exists, the run skips posting and ends green with an "Already posted today" summary. A concurrency group keeps two runs from posting at once. Runs `npm test` then `npm run post`. Use **Run workflow** for an on-demand post (it is also skipped if one already succeeded that day)
 2. **Serverless cron** — EventBridge + Lambda, Cloud Scheduler, etc.
 3. **Cloud worker / VPS** — Workers cron, Fly.io, system cron
 

@@ -1,15 +1,19 @@
-# Ready-to-use workflow. To enable: copy this file to .github/workflows/post.yml
-# (GitHub web UI → Add file → Create new file), then add these repository secrets
-# under Settings → Secrets and variables → Actions:
-#   X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET
+# yearinpercent weekly post.
+# The assistant starts this every Friday at 9 AM ET via workflow_dispatch; the cron is a
+# backup (GitHub often runs it hours late). The first step skips posting if another run of
+# this workflow already succeeded on the same America/New_York calendar day.
+# Secrets: X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET
 
 name: yearinpercent weekly post
 
 on:
   schedule:
-    # Every Friday, 14:07 UTC ≈ 10:07 AM ET (EDT); 9:07 AM ET in winter (EST)
     - cron: '7 14 * * 5'
   workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
 
 concurrency:
   group: yearinpercent-post
@@ -20,12 +24,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Skip if already posted today (America/New_York)
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          today="$(TZ=America/New_York date +%F)"
+          prev=""
+          while IFS=$'\t' read -r id created url; do
+            [ "$id" = "$RUN_ID" ] && continue
+            if [ "$(TZ=America/New_York date -d "$created" +%F)" = "$today" ]; then prev="$url"; break; fi
+          done < <(gh run list -R "$REPO" --workflow post.yml --status success --limit 50 \
+            --json databaseId,createdAt,url --jq '.[] | [.databaseId, .createdAt, .url] | @tsv')
+          if [ -n "$prev" ]; then
+            echo "Already posted today ($today ET) by run $prev; skipping"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "### Skipped: already posted today ($today ET) by run $prev" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No successful run yet today ($today ET); posting"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
       - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != 'true'
         with:
           node-version: '20'
       - run: npm test
+        if: steps.check.outputs.skip != 'true'
       - name: Post to X
+        if: steps.check.outputs.skip != 'true'
         env:
           X_API_KEY: ${{ secrets.X_API_KEY }}
           X_API_SECRET: ${{ secrets.X_API_SECRET }}
