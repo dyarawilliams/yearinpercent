@@ -33,6 +33,21 @@ describe('composePost', () => {
     assert.equal(result.fallbackText.match(/%/g).length, 1);
   });
 
+  it('rolls over to 2027 at midnight Eastern and composes the Friday morning post', () => {
+    const options = { timeZone: 'America/New_York', templates: ['Keep going.'] };
+    const cases = [
+      ['2027-01-01T04:59:59.999Z', '2026 is 100.00% complete'],
+      ['2027-01-01T05:00:00.000Z', '2027 is 0.00% complete'],
+      ['2027-01-01T14:00:00.000Z', '2027 is 0.10% complete'],
+      ['2027-01-01T14:07:00.000Z', '2027 is 0.10% complete'],
+    ];
+    for (const [instant, headline] of cases) {
+      const result = composePost({ ...options, now: new Date(instant) });
+      assert.equal(result.text.split('\n')[0], headline);
+      assert.equal(result.fallbackText.split('\n')[0], headline);
+    }
+  });
+
   it('works at mid-year with 2-decimal label', () => {
     const result = composePost({
       now: new Date(2024, 5, 30, 12, 0, 0, 0),
